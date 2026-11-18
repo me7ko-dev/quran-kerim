@@ -54,6 +54,8 @@
   Ключът за качване е нашият (одобрен, проверено 01.10.2026); ключът на Google (App signing) е `84:A8:…:A6:2B`. Съдържанието идва от сайта — промени по сайта НЕ изискват нова версия в Play.
   Версия 3 (2.0) е в „Затворено тестване – Alpha“ и е изпратена за преглед на 01.10.2026.
 - Проверката на домейна: https://me7ko-dev.github.io/.well-known/assetlinks.json (репо `me7ko-dev/me7ko-dev.github.io`, с `.nojekyll`).
+  Копие за справка и как се сменя: `.well-known/README.md` (Android НЕ чете копието в това репо).
+- Текстове за магазина (bg + tr), IARC, Data safety, снимки: `store-listing.md` (18.11.2026). Списък стъпки: `GOOGLE_PLAY.md`.
   В него са и двата SHA-256: на ключа на Google (`84:A8:…`) и на нашия ключ за качване (`43:6A:…:08:F1`, за APK директно).
 - `privacy.html` — политика за поверителност за Play (не събираме данни; местоположението само на устройството).
   Ако приложението започне да праща данни някъде (анализ, известия през сървър), обнови я и Data safety в Play Console.
@@ -78,6 +80,7 @@
 - Изходящата мрежа е ограничена: grandmufti.bg, everyayah.com, quran.com са блокирани — update-prayer и check-reciters не могат да се пуснат там.
   Достъпни са npm и raw.githubusercontent.com.
 - НЕ ползвай `pkill -f <шаблон>` — съвпада и с текста на собствената команда и убива обвивката.
+- Ако Chromium липсва: `node /opt/node22/lib/node_modules/playwright/cli.js install chromium` (работи; 18.11.2026 тестовете: 57/57, без грешки в страницата).
 - Тест в браузър: глобален Playwright (`NODE_PATH=/opt/node22/lib/node_modules`) + `node tools/serve.mjs 8931`;
   компасът се симулира с `new DeviceOrientationEvent('deviceorientationabsolute', { alpha, absolute: true })`.
 
