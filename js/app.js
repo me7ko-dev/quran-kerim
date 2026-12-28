@@ -333,7 +333,15 @@ async function renderHome() {
 async function homePrayer() {
   const place = store.get('place');
   if (!place) return;
-  await P.loadPrayer();
+  const initialCard = $('#nextCard');
+  try { await P.loadPrayer(); }
+  catch (e) {
+    if (initialCard?.isConnected && route.name === 'home') {
+      initialCard.innerHTML = '<div class="lbl">Времена за намаз</div><div class="cd">Календарът не се зареди. Опитайте отново.</div>';
+    }
+    return;
+  }
+  if (!initialCard?.isConnected || route.name !== 'home') return;
   let key = '';
   const tick = () => {
     const card = $('#nextCard'); if (!card) return;
@@ -562,7 +570,14 @@ async function renderPrayer() {
   clearInterval(prayerTimer); // renderPrayer се вика и директно (ден напред/назад, смяна на място)
   const seq = ++prayerSeq, stale = () => seq !== prayerSeq || route.name !== 'prayer';
   view.innerHTML = `<div class="topbar"><h1>Времена за намаз</h1><a class="ib" href="#/qibla" aria-label="Кибла">${icon('compass')}</a><button class="ib" id="locBtn" aria-label="Намери ме">${icon('locate')}</button></div><div class="loader"></div>`;
-  await P.loadPrayer();
+  try { await P.loadPrayer(); }
+  catch (e) {
+    if (!stale()) {
+      view.querySelector('.loader').outerHTML = '<div class="empty" role="status">Календарът за намаз не се зареди. Проверете връзката.<br><br><button class="btn" id="prayerRetry">Опитай пак</button></div>';
+      $('#prayerRetry').onclick = renderPrayer;
+    }
+    return;
+  }
   if (stale()) return;
   $('#locBtn').onclick = locate;
   if (route.q) { // връзка за споделяне: #/prayer/Рибново — само при точно едно съвпадение
@@ -831,13 +846,19 @@ async function downloadAll() {
 // ---------- странична лента: следващ намаз ----------
 // Линкът се строи наново само когато се смени времето; всяка секунда се сменя само текстът
 // на обратното броене — иначе кликът и фокусът се губят, ако попаднат между две секунди.
-let railKey = '';
+let railKey = '', railRetryAfter = 0;
 async function railPrayer() {
   const el = $('#railPrayer');
   if (getComputedStyle($('.rail')).display === 'none') return;
   const place = store.get('place');
   if (!place) { el.innerHTML = ''; railKey = ''; return; }
-  await P.loadPrayer();
+  if (Date.now() < railRetryAfter) return;
+  try { await P.loadPrayer(); }
+  catch (e) {
+    railRetryAfter = Date.now() + 30000;
+    el.innerHTML = ''; railKey = '';
+    return;
+  }
   const np = P.nextPrayer(place, store.get('villageMode'));
   const key = JSON.stringify(place) + np.i + '|' + np.at;
   if (key !== railKey || !el.querySelector('.rp-cd')) {

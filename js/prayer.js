@@ -13,10 +13,40 @@ export const PRAYERS = [
   { key: 'isha', bg: 'Нощ', tr: 'Ятсъ', ic: '☾' },
 ];
 
-let data = null, places = null;
+let data = null, places = null, prayerLoad = null;
 export async function loadPrayer() {
-  if (!data) data = await (await fetch('data/prayer.json')).json();
-  return data;
+  if (data) return data;
+  // Един общ опит за екраните и страничната лента. Кешът в service worker
+  // има предимство след 4 сек; без кеш обаче не чакаме мрежата безкрайно.
+  if (!prayerLoad) {
+    const controller = new AbortController();
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('Prayer calendar timed out'));
+        controller.abort();
+      }, 8000);
+    });
+    const network = (async () => {
+      const response = await fetch('data/prayer.json', { signal: controller.signal });
+      if (!response.ok) throw new Error('Prayer calendar HTTP ' + response.status);
+      const value = await response.json();
+      if (!Array.isArray(value?.base) || value.base.length !== 365 ||
+          !value.towns || typeof value.towns !== 'object' || !Object.keys(value.towns).length) {
+        throw new Error('Invalid prayer calendar');
+      }
+      return value;
+    })();
+    // Само победителят записва данните; закъснял отговор след timeout не ги сменя.
+    prayerLoad = Promise.race([network, deadline]).then(value => {
+      data = value;
+      return data;
+    }).finally(() => {
+      clearTimeout(timer);
+      prayerLoad = null;
+    });
+  }
+  return prayerLoad;
 }
 export async function loadPlaces() {
   if (!places) {
