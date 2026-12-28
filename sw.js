@@ -35,12 +35,19 @@ self.addEventListener('fetch', e => {
   // страницата и времената за намаз чакат до 4 сек, модулите (JS/CSS) — до 10 сек. По-дългото чакане
   // за модулите пази от смесване на стар и нов код след обновяване, без приложението да остане празно.
   e.respondWith((async () => {
-    const net = fetch(req).then(r => {
+    const prayerCalendar = url.pathname.endsWith('/data/prayer.json');
+    const cached = () => caches.match(req, { ignoreSearch: true });
+    const net = fetch(req).then(async r => {
+      // Временна сървърна грешка не бива да скрива вече изтегления календар.
+      // Запазваме оригиналния checked в JSON; не представяме кеша като нова сверка.
+      if (prayerCalendar && r.status >= 500 && r.status < 600) {
+        const hit = await cached();
+        if (hit && hit.ok) return hit;
+      }
       if (r.ok) { const cl = r.clone(); caches.open(SHELL).then(c => c.put(req, cl)); }
       return r;
     });
-    const cached = () => caches.match(req, { ignoreSearch: true });
-    const wait = req.mode === 'navigate' || url.pathname.endsWith('/data/prayer.json') ? 4000 : 10000;
+    const wait = req.mode === 'navigate' || prayerCalendar ? 4000 : 10000;
     const slow = new Promise(res => setTimeout(res, wait)).then(async () => (await cached()) || net);
     slow.catch(() => {}); // грешката на мрежата се обработва по-долу
     try { return await Promise.race([net, slow]); }
