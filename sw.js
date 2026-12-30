@@ -13,11 +13,14 @@ self.addEventListener('install', e => {
   ]).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => /^qk-(shell|data)-v\d+$/.test(k) && k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Първо от кеша (който и да е), иначе от мрежата и в кеша
-const cacheFirst = (req, name, keep) => caches.match(req).then(hit => hit || fetch(req).then(r => {
+// На общия GitHub Pages origin четем само собствения текущ кеш.
+const matchOwn = (name, req, options) => caches.open(name).then(c => c.match(req, options));
+
+// Първо от кеша за данни, иначе от мрежата и в кеша
+const cacheFirst = (req, name, keep) => matchOwn(name, req).then(hit => hit || fetch(req).then(r => {
   if (keep(r)) { const cl = r.clone(); caches.open(name).then(c => c.put(req, cl)); }
   return r;
 }));
@@ -35,19 +38,26 @@ self.addEventListener('fetch', e => {
   // страницата и времената за намаз чакат до 4 сек, модулите (JS/CSS) — до 10 сек. По-дългото чакане
   // за модулите пази от смесване на стар и нов код след обновяване, без приложението да остане празно.
   e.respondWith((async () => {
-    const net = fetch(req).then(r => {
+    const prayerCalendar = url.pathname.endsWith('/data/prayer.json');
+    const cached = () => matchOwn(SHELL, req, { ignoreSearch: true });
+    const net = fetch(req).then(async r => {
+      // Временна сървърна грешка не бива да скрива вече изтегления календар.
+      // Запазваме оригиналния checked в JSON; не представяме кеша като нова сверка.
+      if (prayerCalendar && r.status >= 500 && r.status < 600) {
+        const hit = await cached();
+        if (hit && hit.ok) return hit;
+      }
       if (r.ok) { const cl = r.clone(); caches.open(SHELL).then(c => c.put(req, cl)); }
       return r;
     });
-    const cached = () => caches.match(req, { ignoreSearch: true });
-    const wait = req.mode === 'navigate' || url.pathname.endsWith('/data/prayer.json') ? 4000 : 10000;
+    const wait = req.mode === 'navigate' || prayerCalendar ? 4000 : 10000;
     const slow = new Promise(res => setTimeout(res, wait)).then(async () => (await cached()) || net);
     slow.catch(() => {}); // грешката на мрежата се обработва по-долу
     try { return await Promise.race([net, slow]); }
     catch (err) {
       const hit = await cached();
       if (hit) return hit;
-      if (req.mode === 'navigate') return (await caches.match('index.html')) || Response.error();
+      if (req.mode === 'navigate') return (await matchOwn(SHELL, 'index.html')) || Response.error();
       return Response.error();
     }
   })());
