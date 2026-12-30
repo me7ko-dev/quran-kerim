@@ -27,7 +27,7 @@ function worker({ cached, network, requested = prayer }) {
     location: { origin }, URL, Response, Request,
     caches: {
       match,
-      open: async () => ({ put: async (req, res) => {
+      open: async () => ({ match, put: async (req, res) => {
         writes++;
         entries.set(key(req), res);
       } }),

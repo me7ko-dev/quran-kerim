@@ -13,11 +13,14 @@ self.addEventListener('install', e => {
   ]).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => /^qk-(shell|data)-v\d+$/.test(k) && k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Първо от кеша (който и да е), иначе от мрежата и в кеша
-const cacheFirst = (req, name, keep) => caches.match(req).then(hit => hit || fetch(req).then(r => {
+// На общия GitHub Pages origin четем само собствения текущ кеш.
+const matchOwn = (name, req, options) => caches.open(name).then(c => c.match(req, options));
+
+// Първо от кеша за данни, иначе от мрежата и в кеша
+const cacheFirst = (req, name, keep) => matchOwn(name, req).then(hit => hit || fetch(req).then(r => {
   if (keep(r)) { const cl = r.clone(); caches.open(name).then(c => c.put(req, cl)); }
   return r;
 }));
@@ -36,7 +39,7 @@ self.addEventListener('fetch', e => {
   // за модулите пази от смесване на стар и нов код след обновяване, без приложението да остане празно.
   e.respondWith((async () => {
     const prayerCalendar = url.pathname.endsWith('/data/prayer.json');
-    const cached = () => caches.match(req, { ignoreSearch: true });
+    const cached = () => matchOwn(SHELL, req, { ignoreSearch: true });
     const net = fetch(req).then(async r => {
       // Временна сървърна грешка не бива да скрива вече изтегления календар.
       // Запазваме оригиналния checked в JSON; не представяме кеша като нова сверка.
@@ -54,7 +57,7 @@ self.addEventListener('fetch', e => {
     catch (err) {
       const hit = await cached();
       if (hit) return hit;
-      if (req.mode === 'navigate') return (await caches.match('index.html')) || Response.error();
+      if (req.mode === 'navigate') return (await matchOwn(SHELL, 'index.html')) || Response.error();
       return Response.error();
     }
   })());
